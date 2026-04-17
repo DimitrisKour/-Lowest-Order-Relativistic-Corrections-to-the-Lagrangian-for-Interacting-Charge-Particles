@@ -193,13 +193,9 @@ def plot_orbit(x, y, m1=None, m2=None):
     if m1 is not None and m2 is not None:
         plt.title(f"Relativistic 2-body orbit (m1={m1}, m2={m2})")
     else:
-        plt.title("Relativistic 2-body orbit")
+        plt.title("Relativistic 2-body orbit (RK45)")
 
     plt.grid(True)
-
-    plt.show()
-
-import numpy as np
 
 def simulate_verlet(m1, m2, q1, q2,
                     x0, y0, vx0, vy0,
@@ -262,7 +258,6 @@ def plot_orbit_verlet(x, y):
     plt.ylabel("y")
     plt.title("Orbit (Velocity-Verlet)")
     plt.grid(True)
-    plt.show()
 
 def compute_precession(x, y, min_distance_separation=50):
     """
@@ -307,13 +302,68 @@ def compute_precession(x, y, min_distance_separation=50):
 
     return angles, precession
 
+import numpy as np
+
+def compute_precession_theta(t, x, y):
+    """
+    Precession from continuous angular evolution θ(t).
+    
+    Returns:
+    - theta (unwrapped)
+    - omega_eff (instantaneous angular velocity)
+    - precession_rate (fit slope)
+    """
+
+    x = np.asarray(x)
+    y = np.asarray(y)
+    t = np.asarray(t)
+
+    # angle
+    theta = np.arctan2(y, x)
+    theta = np.unwrap(theta)
+
+    # angular velocity
+    omega = np.gradient(theta, t)
+
+    # linear fit for secular drift
+    slope, intercept = np.polyfit(t, theta, 1)
+
+    return theta, omega, slope
+
 def plot_precession(precession):
     import matplotlib.pyplot as plt
 
     plt.figure()
-    plt.plot(precession, marker='o', color='black')
+    plt.scatter(range(len(precession)), precession, color='black')
     plt.xlabel("Orbit number")
     plt.ylabel(r"$\Delta\theta$ (rad)")
     plt.title("Perihelion precession per orbit")
     plt.grid(True)
-    plt.show()
+
+def reconstruct_time(N, dt):
+    return np.arange(N) * dt
+
+def plot_theta(t, theta):
+    """
+    Computes and plots unwrapped angle θ(t).
+    """
+
+    plt.figure()
+    plt.plot(t, theta, color='black')
+    plt.xlabel("t")
+    plt.ylabel(r"$\theta(t)$")
+    plt.title("Angular evolution")
+    plt.grid(True)
+
+    return theta
+
+def plot_omega(t, omega):
+
+    plt.figure()
+    plt.plot(t, omega, color='black')
+    plt.xlabel("t")
+    plt.ylabel(r"$\dot{\theta}(t)$")
+    plt.title("Angular velocity")
+    plt.grid(True)
+
+    return omega
