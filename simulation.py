@@ -1,5 +1,6 @@
 import numpy as np
 from scipy.integrate import solve_ivp
+from scipy.interpolate import interp1d
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 
@@ -200,7 +201,7 @@ def plot_orbit(x, y, m1=None, m2=None):
 def simulate_verlet(m1, m2, q1, q2,
                     x0, y0, vx0, vy0,
                     t_max, dt):
-    
+
     n_steps = int(t_max / dt)
 
     # state variables
@@ -208,8 +209,11 @@ def simulate_verlet(m1, m2, q1, q2,
     vx, vy = vx0, vy0
 
     # storage
-    xs = np.zeros(n_steps)
-    ys = np.zeros(n_steps)
+    ts  = np.zeros(n_steps)
+
+    xs  = np.zeros(n_steps)
+    ys  = np.zeros(n_steps)
+
     vxs = np.zeros(n_steps)
     vys = np.zeros(n_steps)
 
@@ -218,36 +222,54 @@ def simulate_verlet(m1, m2, q1, q2,
 
     for i in range(n_steps):
 
-        # store
+        # current time
+        ts[i] = i * dt
+
+        # store state
         xs[i] = x
         ys[i] = y
+
         vxs[i] = vx
         vys[i] = vy
 
-        # half-step velocity update
+        # ------------------------------------------
+        # Half-step velocity update
+        # ------------------------------------------
+
         vx_half = vx + 0.5 * dt * ax
         vy_half = vy + 0.5 * dt * ay
 
-        # position update
+        # ------------------------------------------
+        # Position update
+        # ------------------------------------------
+
         x_new = x + dt * vx_half
         y_new = y + dt * vy_half
 
-        # new acceleration at updated position
+        # ------------------------------------------
+        # New acceleration
+        # ------------------------------------------
+
         ax_new, ay_new = acceleration(
-            x_new, y_new, vx_half, vy_half,
+            x_new, y_new,
+            vx_half, vy_half,
             m1, m2, q1, q2
         )
 
-        # full velocity update
+        # ------------------------------------------
+        # Full velocity update
+        # ------------------------------------------
+
         vx_new = vx_half + 0.5 * dt * ax_new
         vy_new = vy_half + 0.5 * dt * ay_new
 
         # update state
         x, y = x_new, y_new
         vx, vy = vx_new, vy_new
+
         ax, ay = ax_new, ay_new
 
-    return xs, ys, vxs, vys
+    return ts, xs, ys, vxs, vys
 
 def plot_orbit_verlet(x, y):
     plt.figure(figsize=(6,6))
@@ -367,3 +389,159 @@ def plot_omega(t, omega):
     plt.grid(True)
 
     return omega
+
+
+
+# --------------------------------------------------
+# Non-relativistic Coulomb acceleration
+# --------------------------------------------------
+
+def acceleration_nr(x, y, m1, m2, q1, q2):
+
+    mu = (m1 * m2) / (m1 + m2)
+
+    r = np.sqrt(x**2 + y**2)
+
+    factor = (q1 * q2) / (mu * r**3)
+
+    ax = factor * x
+    ay = factor * y
+
+    return ax, ay
+
+
+# --------------------------------------------------
+# Velocity Verlet integrator (unperturbed system)
+# --------------------------------------------------
+
+def simulate_verlet_nr(m1, m2, q1, q2,
+                       x0, y0, vx0, vy0,
+                       t_max, dt):
+
+    n_steps = int(t_max / dt)
+
+    # state variables
+    x, y = x0, y0
+    vx, vy = vx0, vy0
+
+    # storage
+    xs = np.zeros(n_steps)
+    ys = np.zeros(n_steps)
+
+    vxs = np.zeros(n_steps)
+    vys = np.zeros(n_steps)
+
+    ts = np.zeros(n_steps)
+
+    # initial acceleration
+    ax, ay = acceleration_nr(x, y, m1, m2, q1, q2)
+
+    for i in range(n_steps):
+
+        # store state
+        xs[i] = x
+        ys[i] = y
+
+        vxs[i] = vx
+        vys[i] = vy
+
+        ts[i] = i * dt
+
+        # ------------------------------------------
+        # Half-step velocity update
+        # ------------------------------------------
+
+        vx_half = vx + 0.5 * dt * ax
+        vy_half = vy + 0.5 * dt * ay
+
+        # ------------------------------------------
+        # Position update
+        # ------------------------------------------
+
+        x_new = x + dt * vx_half
+        y_new = y + dt * vy_half
+
+        # ------------------------------------------
+        # New acceleration
+        # ------------------------------------------
+
+        ax_new, ay_new = acceleration_nr(
+            x_new, y_new,
+            m1, m2, q1, q2
+        )
+
+        # ------------------------------------------
+        # Full velocity update
+        # ------------------------------------------
+
+        vx_new = vx_half + 0.5 * dt * ax_new
+        vy_new = vy_half + 0.5 * dt * ay_new
+
+        # update state
+        x, y = x_new, y_new
+        vx, vy = vx_new, vy_new
+
+        ax, ay = ax_new, ay_new
+
+    return ts, xs, ys, vxs, vys
+
+def plot_orbit_verlet_nr(x, y):
+
+    plt.figure(figsize=(6, 6))
+
+    # trajectory
+    plt.plot(x, y, color='black')
+
+    # proton at origin
+    plt.scatter([0], [0], color='black', s=50)
+
+    plt.gca().set_aspect('equal', adjustable='box')
+
+    plt.xlabel(r"$x$")
+    plt.ylabel(r"$y$")
+
+    plt.title("Non-Relativistic Coulomb Orbit")
+
+    plt.grid(True)
+
+def plot_delta_r(ts_rel, xs_rel, ys_rel,
+                 ts_nr, xs_nr, ys_nr):
+
+    # ------------------------------------------
+    # Build interpolation functions for NR orbit
+    # ------------------------------------------
+
+    fx_nr = interp1d(ts_nr, xs_nr, kind='cubic', fill_value="extrapolate")
+    fy_nr = interp1d(ts_nr, ys_nr, kind='cubic', fill_value="extrapolate")
+
+    # ------------------------------------------
+    # Evaluate NR orbit on relativistic time grid
+    # ------------------------------------------
+
+    x_nr_interp = fx_nr(ts_rel)
+    y_nr_interp = fy_nr(ts_rel)
+
+    # ------------------------------------------
+    # Compute Δr(t)
+    # ------------------------------------------
+
+    delta_r = np.sqrt(
+        (xs_rel - x_nr_interp)**2 +
+        (ys_rel - y_nr_interp)**2
+    )
+
+    # ------------------------------------------
+    # Plot
+    # ------------------------------------------
+
+    plt.figure(figsize=(6, 6))
+
+    plt.plot(ts_rel, delta_r, color='black')
+
+    plt.xlabel("t")
+    plt.ylabel(r"$\Delta r(t)$")
+    plt.title("Deviation between Relativistic and NR Orbits")
+
+    plt.grid(True)
+
+    return ts_rel, delta_r
